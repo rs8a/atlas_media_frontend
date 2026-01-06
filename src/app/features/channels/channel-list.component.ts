@@ -79,7 +79,6 @@ import { environment } from '../../../environments/environment';
               <th>ESTADO</th>
               <th>PIP</th>
               <th>RED (IN/OUT)</th>
-              <th>RECURSOS</th>
               <th class="actions-cell">ACCIONES</th>
             </tr>
           </thead>
@@ -92,7 +91,7 @@ import { environment } from '../../../environments/environment';
                   </div>
                   <div class="info-text">
                     <span class="name">{{ channel.name }}</span>
-                    <span class="subtext">{{ channel.slug || generateSlug(channel.name) }}</span>
+                    <span class="subtext">{{ channelStats()[channel.id]?.ffmpeg?.timeFormatted || '---' }}</span>
                   </div>
                 </div>
               </td>
@@ -106,6 +105,17 @@ import { environment } from '../../../environments/environment';
                     <i class="fa-solid fa-circle-info"></i>
                   </button>
                 </div>
+                <div class="bitrate-info" *ngIf="channelStats()[channel.id]?.ffmpeg?.videoBitrateFormatted">
+                  <span class="bitrate-text">{{ channelStats()[channel.id]?.ffmpeg?.videoBitrateFormatted }}</span>
+                </div>
+                <div class="resources-info" *ngIf="channelStats()[channel.id]?.processInfo?.systemInfo as info; else noResources">
+                  <span class="resource-item cpu">CPU: {{ (info.cpuPercent || 0) | number:'1.0-1' }}%</span>
+                  <span class="resource-item ram">RAM: {{ (info.memoryPercent || 0) | number:'1.0-1' }}%</span>
+                  <span class="resource-item bitrate">
+                    Bitrate: {{ (channelStats()[channel.id]?.ffmpeg?.bitrateFormatted && channelStats()[channel.id]?.ffmpeg?.bitrateFormatted !== 'N/A') ? channelStats()[channel.id]?.ffmpeg?.bitrateFormatted : 'origen' }}
+                  </span>
+                </div>
+                <ng-template #noResources></ng-template>
               </td>
               <td>
                 <span class="status-pill" [class]="channel.status">
@@ -122,13 +132,6 @@ import { environment } from '../../../environments/environment';
                    <span class="net-out"><i class="fa-solid fa-arrow-up"></i> {{ net.txRate || '0' }}</span>
                 </div>
                 <ng-template #noNet>---</ng-template>
-              </td>
-              <td>
-                <div class="stats-mini" *ngIf="channelStats()[channel.id]?.processInfo?.systemInfo as info; else noStats">
-                   <span class="stat-item cpu">CPU: {{ (info.cpuPercent || 0) | number:'1.0-1' }}%</span>
-                   <span class="stat-item ram">RAM: {{ (info.memoryPercent || 0) | number:'1.0-1' }}%</span>
-                </div>
-                <ng-template #noStats>---</ng-template>
               </td>
               <td class="actions-cell">
                 <div class="action-buttons">
@@ -291,10 +294,20 @@ import { environment } from '../../../environments/environment';
         border-bottom: 1px solid var(--border);
       }
 
+      th:nth-child(2) {
+        min-width: 350px;
+        width: 30%;
+      }
+
       td {
         padding: 1.25rem 1.5rem;
         border-bottom: 1px solid var(--border);
         vertical-align: middle;
+      }
+
+      td:nth-child(2) {
+        min-width: 350px;
+        width: 30%;
       }
     }
 
@@ -332,7 +345,7 @@ import { environment } from '../../../environments/environment';
       display: flex;
       align-items: center;
       gap: 0.5rem;
-      max-width: 250px;
+      max-width: 100%;
       .url-text {
         font-size: 0.85rem;
         color: #64748b;
@@ -355,6 +368,29 @@ import { environment } from '../../../environments/environment';
       .info-btn {
         color: #6366f1;
         &:hover { background: #eef2ff; }
+      }
+    }
+
+    .bitrate-info {
+      margin-top: 0.25rem;
+      .bitrate-text {
+        font-size: 0.75rem;
+        color: #3b82f6;
+        font-weight: 600;
+      }
+    }
+
+    .resources-info {
+      margin-top: 0.5rem;
+      display: flex;
+      gap: 1rem;
+      flex-wrap: wrap;
+      .resource-item {
+        font-size: 0.75rem;
+        font-weight: 600;
+        &.cpu { color: #6366f1; }
+        &.ram { color: #f59e0b; }
+        &.bitrate { color: #3b82f6; }
       }
     }
 
@@ -399,17 +435,6 @@ import { environment } from '../../../environments/environment';
       .net-out { color: #3b82f6; }
     }
 
-    .stats-mini {
-      display: flex;
-      flex-direction: column;
-      gap: 0.2rem;
-      .stat-item {
-        font-size: 0.8rem;
-        font-weight: 600;
-        &.cpu { color: #6366f1; }
-        &.ram { color: #f59e0b; }
-      }
-    }
 
     .actions-cell { text-align: right; }
     
@@ -460,11 +485,11 @@ export class ChannelListComponent implements OnInit {
   filteredChannels = computed(() => {
     const query = this.searchQuery().toLowerCase();
     const status = this.statusFilter();
-    
+
     return this.channels().filter(c => {
-      const matchesSearch = c.name.toLowerCase().includes(query) || 
-                           c.slug.toLowerCase().includes(query) ||
-                           c.input_url.toLowerCase().includes(query);
+      const matchesSearch = c.name.toLowerCase().includes(query) ||
+        c.slug.toLowerCase().includes(query) ||
+        c.input_url.toLowerCase().includes(query);
       const matchesStatus = status === '' || c.status === status;
       return matchesSearch && matchesStatus;
     });
@@ -504,7 +529,7 @@ export class ChannelListComponent implements OnInit {
 
   processSocketStats(statsArray: any) {
     if (!Array.isArray(statsArray)) return;
-    
+
     // console.log('WebSocket Stats:', statsArray); // Para debug si es necesario
 
     const now = Date.now();
@@ -527,7 +552,7 @@ export class ChannelListComponent implements OnInit {
           const seconds = (now - prev.time) / 1000;
           const rxDiff = net.rxBytes - prev.rx;
           const txDiff = net.txBytes - prev.tx;
-          
+
           if (seconds > 0) {
             const rxRate = (rxDiff * 8) / seconds;
             const txRate = (txDiff * 8) / seconds;
@@ -535,7 +560,7 @@ export class ChannelListComponent implements OnInit {
             net.txRate = this.formatBitrate(txRate);
           }
         }
-        
+
         this.previousStats[channelId] = {
           rx: net.rxBytes,
           tx: net.txBytes,
@@ -546,7 +571,7 @@ export class ChannelListComponent implements OnInit {
     });
 
     this.channelStats.set(newStatsMap);
-    
+
     // Actualizar el estado de los canales desde el socket
     this.channels.update(channels => {
       return channels.map(channel => {
@@ -592,15 +617,15 @@ export class ChannelListComponent implements OnInit {
         return channel.urlOutputs.file[0].fullUrl;
       }
     }
-    
+
     // Fallback a la lógica anterior
     if (!channel.outputs || channel.outputs.length === 0) return 'Sin salida';
-    
+
     // Preferir HLS para la lista si está disponible
     const output = channel.outputs.find((o: any) => o.type === 'hls') || channel.outputs[0];
     const streamRef = channel.slug || this.generateSlug(channel.name);
     const apiBaseUrl = environment.apiUrl.replace('/api', '');
-    
+
     if (output.type === 'hls') {
       return `${apiBaseUrl}/media/${streamRef}/index.m3u8`;
     }
@@ -615,9 +640,9 @@ export class ChannelListComponent implements OnInit {
 
   getAllOutputUrls(channel: Channel): Array<{ type: string; fullUrl: string }> {
     if (!channel.urlOutputs) return [];
-    
+
     const urls: Array<{ type: string; fullUrl: string }> = [];
-    
+
     if (channel.urlOutputs.hls) {
       channel.urlOutputs.hls.forEach(item => {
         urls.push({ type: 'HLS', fullUrl: item.fullUrl });
@@ -638,7 +663,7 @@ export class ChannelListComponent implements OnInit {
         urls.push({ type: 'File', fullUrl: item.fullUrl });
       });
     }
-    
+
     return urls;
   }
 
@@ -653,7 +678,7 @@ export class ChannelListComponent implements OnInit {
       });
       return;
     }
-    
+
     this.dialogService.showUrls({
       title: 'URLs de Salida',
       urls: urls,
@@ -671,7 +696,7 @@ export class ChannelListComponent implements OnInit {
         console.warn('Clipboard API failed, trying fallback:', err);
       }
     }
-    
+
     // Fallback: método tradicional que funciona en cualquier contexto
     try {
       const textArea = document.createElement('textarea');
@@ -682,10 +707,10 @@ export class ChannelListComponent implements OnInit {
       document.body.appendChild(textArea);
       textArea.focus();
       textArea.select();
-      
+
       const successful = document.execCommand('copy');
       document.body.removeChild(textArea);
-      
+
       return successful;
     } catch (err) {
       console.error('Fallback copy failed:', err);
@@ -696,7 +721,7 @@ export class ChannelListComponent implements OnInit {
   copyUrl(url: string, event: MouseEvent) {
     event.stopPropagation();
     if (url === 'Sin salida' || url === 'URL no disponible') return;
-    
+
     this.copyToClipboard(url).then((success) => {
       if (success) {
         // Opcional: Feedback visual rápido
@@ -712,7 +737,7 @@ export class ChannelListComponent implements OnInit {
 
   exportM3U() {
     let m3u = '#EXTM3U\n';
-    
+
     this.channels().forEach(channel => {
       const url = this.getPrimaryOutputUrl(channel);
       if (url && url !== 'Sin salida' && url !== 'URL no disponible') {

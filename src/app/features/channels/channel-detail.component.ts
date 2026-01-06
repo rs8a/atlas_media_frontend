@@ -52,8 +52,17 @@ import { environment } from '../../../environments/environment';
             <div class="card-header">
               <h3><i class="fa-solid fa-circle-info"></i> Información Básica</h3>
             </div>
+            <div class="card-tabs basic-tabs">
+              <button [class.active]="basicInfoTab === 'basic'" (click)="basicInfoTab = 'basic'">
+                <i class="fa-solid fa-edit"></i> Configuración
+              </button>
+              <button *ngIf="!isNew" [class.active]="basicInfoTab === 'stats'" (click)="basicInfoTab = 'stats'">
+                <i class="fa-solid fa-chart-line"></i> Estadísticas en Tiempo Real
+              </button>
+            </div>
             <div class="card-body">
-              <div class="form-grid">
+              <!-- Basic Configuration Tab -->
+              <div *ngIf="basicInfoTab === 'basic'" class="form-grid">
                 <div class="form-group" [class.has-error]="validationErrors().name">
                   <label>Nombre *</label>
                   <input type="text" [(ngModel)]="model.name" (ngModelChange)="onNameChange($event)" placeholder="Ej: Canal Premium HD" [disabled]="currentStatus() === 'running'">
@@ -73,6 +82,159 @@ import { environment } from '../../../environments/environment';
                     Canal activo (reinicio automático)
                   </label>
                 </div>
+              </div>
+
+              <!-- Real-time Stats Tab -->
+              <div *ngIf="basicInfoTab === 'stats' && !isNew" class="stats-view">
+                <div *ngIf="getChannelStats() as stats; else noStats">
+                  <!-- FFmpeg Stats -->
+                  <div *ngIf="stats.ffmpeg" class="stats-section">
+                    <h4 class="stats-section-title">
+                      <i class="fa-solid fa-video"></i> Estadísticas de FFmpeg
+                    </h4>
+                    <div class="stats-grid">
+                      <div class="stat-item">
+                        <span class="stat-label">Frame</span>
+                        <span class="stat-value">{{ stats.ffmpeg.frame || '---' }}</span>
+                      </div>
+                      <div class="stat-item">
+                        <span class="stat-label">FPS</span>
+                        <span class="stat-value">{{ stats.ffmpeg.fps ? (stats.ffmpeg.fps | number:'1.2-2') : '---' }}</span>
+                      </div>
+                      <div class="stat-item">
+                        <span class="stat-label">Calidad</span>
+                        <span class="stat-value">{{ stats.ffmpeg.quality ? (stats.ffmpeg.quality | number:'1.2-2') : '---' }}</span>
+                      </div>
+                      <div class="stat-item">
+                        <span class="stat-label">Tamaño</span>
+                        <span class="stat-value">{{ stats.ffmpeg.sizeFormatted || '---' }}</span>
+                      </div>
+                      <div class="stat-item">
+                        <span class="stat-label">Tiempo</span>
+                        <span class="stat-value">{{ stats.ffmpeg.timeFormatted || '---' }}</span>
+                      </div>
+                      <div class="stat-item">
+                        <span class="stat-label">Bitrate Total</span>
+                        <span class="stat-value">{{ stats.ffmpeg.bitrateFormatted || '---' }}</span>
+                      </div>
+                      <div class="stat-item">
+                        <span class="stat-label">Velocidad</span>
+                        <span class="stat-value">{{ stats.ffmpeg.speed ? (stats.ffmpeg.speed | number:'1.2-2') + 'x' : '---' }}</span>
+                      </div>
+                      <div class="stat-item" *ngIf="stats.ffmpeg.videoBitrateFormatted">
+                        <span class="stat-label">Bitrate Video</span>
+                        <span class="stat-value">{{ stats.ffmpeg.videoBitrateFormatted }}</span>
+                      </div>
+                      <div class="stat-item" *ngIf="stats.ffmpeg.audioBitrateFormatted">
+                        <span class="stat-label">Bitrate Audio</span>
+                        <span class="stat-value">{{ stats.ffmpeg.audioBitrateFormatted }}</span>
+                      </div>
+                      <div class="stat-item full-width">
+                        <span class="stat-label">Última Actualización</span>
+                        <span class="stat-value">{{ stats.ffmpeg.timestamp ? (stats.ffmpeg.timestamp | date:'short') : '---' }}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- System Info -->
+                  <div *ngIf="stats.processInfo?.systemInfo" class="stats-section">
+                    <h4 class="stats-section-title">
+                      <i class="fa-solid fa-microchip"></i> Información del Sistema
+                    </h4>
+                    <div class="stats-grid">
+                      <div class="stat-item">
+                        <span class="stat-label">PID</span>
+                        <span class="stat-value">{{ stats.processInfo.systemInfo.pid || '---' }}</span>
+                      </div>
+                      <div class="stat-item">
+                        <span class="stat-label">Tiempo Transcurrido</span>
+                        <span class="stat-value">{{ stats.processInfo.systemInfo.elapsedTime || '---' }}</span>
+                      </div>
+                      <div class="stat-item">
+                        <span class="stat-label">CPU</span>
+                        <span class="stat-value cpu">{{ stats.processInfo.systemInfo.cpuPercent ? (stats.processInfo.systemInfo.cpuPercent | number:'1.1-1') + '%' : '---' }}</span>
+                      </div>
+                      <div class="stat-item">
+                        <span class="stat-label">Memoria</span>
+                        <span class="stat-value memory">{{ stats.processInfo.systemInfo.memoryPercent ? (stats.processInfo.systemInfo.memoryPercent | number:'1.1-1') + '%' : '---' }}</span>
+                      </div>
+                      <div class="stat-item full-width">
+                        <span class="stat-label">Comando</span>
+                        <code class="stat-value command">{{ stats.processInfo.systemInfo.command || '---' }}</code>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Network Info -->
+                  <div *ngIf="stats.processInfo?.systemInfo?.network" class="stats-section">
+                    <h4 class="stats-section-title">
+                      <i class="fa-solid fa-network-wired"></i> Red
+                    </h4>
+                    <div class="stats-grid">
+                      <div class="stat-item">
+                        <span class="stat-label">Bytes Recibidos</span>
+                        <span class="stat-value">{{ stats.processInfo.systemInfo.network.rxBytesFormatted || '---' }}</span>
+                      </div>
+                      <div class="stat-item">
+                        <span class="stat-label">Bytes Enviados</span>
+                        <span class="stat-value">{{ stats.processInfo.systemInfo.network.txBytesFormatted || '---' }}</span>
+                      </div>
+                      <div class="stat-item">
+                        <span class="stat-label">Total Bytes</span>
+                        <span class="stat-value">{{ stats.processInfo.systemInfo.network.totalBytesFormatted || '---' }}</span>
+                      </div>
+                      <div class="stat-item">
+                        <span class="stat-label">Velocidad Descarga</span>
+                        <span class="stat-value net-in">{{ stats.processInfo.systemInfo.network.rxRate || '---' }}</span>
+                      </div>
+                      <div class="stat-item">
+                        <span class="stat-label">Velocidad Subida</span>
+                        <span class="stat-value net-out">{{ stats.processInfo.systemInfo.network.txRate || '---' }}</span>
+                      </div>
+                      <div class="stat-item">
+                        <span class="stat-label">Conexiones Activas</span>
+                        <span class="stat-value">{{ stats.processInfo.systemInfo.network.activeConnections || '---' }}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Channel Info -->
+                  <div *ngIf="stats.channel" class="stats-section">
+                    <h4 class="stats-section-title">
+                      <i class="fa-solid fa-info-circle"></i> Información del Canal
+                    </h4>
+                    <div class="stats-grid">
+                      <div class="stat-item">
+                        <span class="stat-label">Estado</span>
+                        <span class="stat-value" [class]="stats.channel.status">
+                          {{ stats.channel.status === 'running' ? 'En Ejecución' : 
+                             (stats.channel.status === 'stopped' ? 'Detenido' : 
+                             (stats.channel.status === 'restarting' ? 'Reiniciando' : 
+                             (stats.channel.status === 'error' ? 'Error' : 'Desconocido'))) }}
+                        </span>
+                      </div>
+                      <div class="stat-item">
+                        <span class="stat-label">PID</span>
+                        <span class="stat-value">{{ stats.channel.pid || '---' }}</span>
+                      </div>
+                      <div class="stat-item">
+                        <span class="stat-label">Auto Reinicio</span>
+                        <span class="stat-value">{{ stats.channel.auto_restart ? 'Sí' : 'No' }}</span>
+                      </div>
+                      <div class="stat-item full-width">
+                        <span class="stat-label">URL de Entrada</span>
+                        <code class="stat-value">{{ stats.channel.input_url || '---' }}</code>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <ng-template #noStats>
+                  <div class="no-stats-message">
+                    <i class="fa-solid fa-circle-info"></i>
+                    <p>No hay estadísticas disponibles en este momento.</p>
+                    <small>Las estadísticas aparecerán cuando el canal esté en ejecución.</small>
+                  </div>
+                </ng-template>
               </div>
             </div>
           </div>
@@ -501,6 +663,69 @@ import { environment } from '../../../environments/environment';
       .tab-content-area { padding-top: 1.5rem; }
     }
 
+    .basic-tabs {
+      display: flex; background: #f1f5f9; padding: 0.5rem; gap: 0.5rem; border-bottom: 1px solid var(--border);
+      button {
+        flex: 1; padding: 0.75rem; border-radius: 10px; background: transparent;
+        font-weight: 600; font-size: 0.9rem; color: #64748b; transition: all 0.2s;
+        display: flex; align-items: center; justify-content: center; gap: 0.5rem;
+        border: none; cursor: pointer;
+        &.active { background: white; color: var(--accent); box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+        &:not(.active):hover { color: #1e293b; background: rgba(255,255,255,0.5); }
+      }
+    }
+
+    .stats-view {
+      padding-top: 1rem;
+    }
+
+    .stats-section {
+      margin-bottom: 2rem;
+      &:last-child { margin-bottom: 0; }
+    }
+
+    .stats-section-title {
+      font-size: 1rem; font-weight: 700; color: #1e293b; margin-bottom: 1rem;
+      display: flex; align-items: center; gap: 0.5rem;
+      padding-bottom: 0.75rem; border-bottom: 2px solid #e2e8f0;
+      i { color: var(--accent); }
+    }
+
+    .stats-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;
+      .stat-item {
+        display: flex; flex-direction: column; gap: 0.25rem;
+        &.full-width { grid-column: 1 / -1; }
+        .stat-label {
+          font-size: 0.75rem; font-weight: 600; color: #64748b; text-transform: uppercase;
+          letter-spacing: 0.5px;
+        }
+        .stat-value {
+          font-size: 0.95rem; font-weight: 700; color: #1e293b;
+          &.cpu { color: #6366f1; }
+          &.memory { color: #f59e0b; }
+          &.net-in { color: #22c55e; }
+          &.net-out { color: #3b82f6; }
+          &.running { color: #22c55e; }
+          &.stopped { color: #64748b; }
+          &.restarting { color: #f59e0b; }
+          &.error { color: #ef4444; }
+          &.command {
+            font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; background: #f8fafc;
+            padding: 0.5rem; border-radius: 6px; border: 1px solid #e2e8f0; word-break: break-all;
+            font-weight: 400; color: #475569;
+          }
+        }
+      }
+    }
+
+    .no-stats-message {
+      text-align: center; padding: 3rem 2rem; color: #94a3b8;
+      i { font-size: 3rem; margin-bottom: 1rem; color: #cbd5e1; display: block; }
+      p { font-size: 1rem; font-weight: 600; margin-bottom: 0.5rem; color: #64748b; }
+      small { font-size: 0.85rem; color: #94a3b8; }
+    }
+
     .section-subheader {
       display: flex; justify-content: space-between; align-items: center;
       margin-bottom: 1.5rem; padding-bottom: 0.75rem; border-bottom: 1px dashed var(--border);
@@ -756,7 +981,12 @@ import { environment } from '../../../environments/environment';
         color: #94a3b8;
       }
       .config-card .card-tabs { background: #1f2937; button.active { background: #374151; color: white; } }
+      .basic-tabs { background: #1f2937; button.active { background: #374151; color: white; } }
       .output-item-row { background: #1f2937; border-color: #374151; }
+      .stats-section-title { color: #f3f4f6; border-bottom-color: #374151; }
+      .stat-item .stat-value { color: #e2e8f0; }
+      .stat-item .stat-value.command { background: #1f2937; border-color: #374151; color: #94a3b8; }
+      .no-stats-message { color: #94a3b8; }
     }
     .has-error {
       input, select, textarea { border-color: #ef4444 !important; background: #fef2f2 !important; }
@@ -794,6 +1024,7 @@ import { environment } from '../../../environments/environment';
 export class ChannelDetailComponent implements OnInit, OnDestroy {
   isNew = false;
   activeTab = 'advanced';
+  basicInfoTab = 'basic';
   channel = signal<Channel | null>(null);
   logs = signal<ChannelLog[]>([]);
   isSaving = signal(false);
@@ -1471,6 +1702,19 @@ export class ChannelDetailComponent implements OnInit, OnDestroy {
         this.errorMessage.set(err.error?.message || 'Error al analizar las pistas de audio.');
       }
     });
+  }
+
+  getChannelStats(): any {
+    const channelId = this.channel()?.id;
+    if (!channelId) return null;
+    
+    const stats = this.socketService.allStats();
+    const channelStats = stats.find(s => {
+      const liveId = s.channel?.id || s.id;
+      return String(liveId) === String(channelId);
+    });
+    
+    return channelStats || null;
   }
 
 }

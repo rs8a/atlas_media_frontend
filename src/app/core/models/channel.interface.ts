@@ -42,6 +42,23 @@ export interface ChannelStats {
       };
     };
   };
+  ffmpeg?: {
+    frame: number;
+    fps: number;
+    quality: number;
+    size: number;
+    sizeFormatted: string;
+    time: number;
+    timeFormatted: string;
+    bitrate: number;
+    bitrateFormatted: string;
+    speed: number;
+    videoBitrate?: number;
+    videoBitrateFormatted?: string;
+    audioBitrate?: number;
+    audioBitrateFormatted?: string;
+    timestamp: string;
+  };
 }
 
 export interface ChannelLog {
